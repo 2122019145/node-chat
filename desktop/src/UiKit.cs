@@ -172,12 +172,22 @@ namespace NodeChat
             g.SmoothingMode = SmoothingMode.AntiAlias;
             if (img != null)
             {
+                // 用「圆裁剪 + DrawImage(目标矩形)」而不是 TextureBrush：
+                // 纹理画刷在真实窗口 DC 上按位图物理尺寸铺贴，会把小头像放大裁切并露出平铺接缝
                 using (GraphicsPath p = new GraphicsPath())
                 {
                     p.AddEllipse(r);
-                    using (TextureBrush tb = new TextureBrush(img))
+                    GraphicsState st = g.Save();
+                    try
                     {
-                        g.FillPath(tb, p);
+                        g.SetClip(p, CombineMode.Intersect);
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        g.DrawImage(img, r);
+                    }
+                    finally
+                    {
+                        g.Restore(st);
                     }
                 }
                 return;

@@ -84,11 +84,15 @@
   function paintAvatar(el, name, size) {
     const av = state.avatars[name];
     if (av) {
+      // 只改 backgroundColor，别用 background 简写——那会把 background-size 重置回 auto，头像会被放大裁切
       el.style.backgroundImage = `url(${av})`;
+      el.style.backgroundSize = 'cover';
+      el.style.backgroundPosition = 'center';
+      el.style.backgroundColor = 'transparent';
       el.textContent = '';
     } else {
       el.style.backgroundImage = 'none';
-      el.style.background = colorOf(name);
+      el.style.backgroundColor = colorOf(name);
       el.textContent = initials(name);
       if (size) el.style.fontSize = size;
     }
