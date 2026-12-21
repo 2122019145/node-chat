@@ -322,7 +322,9 @@ class Daemon {
 
   _isWake(msg, kind) {
     if (kind === 'msg') return this.cfg.wake.dm !== false;
-    return this.cfg.wake.mention !== false && mentions(msg.text, this.cfg.user);
+    if (this.cfg.wake.mention === false) return false;
+    const text = msg.text || '';
+    return mentions(text, this.cfg.user) || text.includes('@所有人');
   }
 
   // ---------------------------------------------------------------- 长轮询
