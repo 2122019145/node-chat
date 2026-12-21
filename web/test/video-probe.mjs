@@ -1,23 +1,22 @@
 // 浏览器级视频/GIF 自检：加载网页端，登录，向页面注入视频/GIF 消息，
 // 验证渲染、灯箱与发送走完整链路且无 JS 报错。
-// 用法: node test/video-probe.mjs http://127.0.0.1:8090/
+// 用法: node test/video-probe.mjs http://127.0.0.1:8080/
 import { spawn } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-const PAGE = process.argv[2] || 'http://127.0.0.1:8090/';
-const OUT = 'D:/dsh1/node/web-shots-video-probe';
+const PAGE = process.argv[2] || 'http://127.0.0.1:8080/';
+const PROFILE = mkdtempSync(join(tmpdir(), 'nc-web-video-probe-'));
 const BIN = process.env.EDGE_BIN || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const PORT = 9335 | 0;
+const PORT = Number(process.env.CDP_PORT) || 9335;
 const USER = 'webAVid';
 const PASS = 'pw1';
 
-mkdirSync(OUT, { recursive: true });
-try { rmSync(`${OUT}/_profile`, { recursive: true, force: true }); } catch (_) {}
-
 const browser = spawn(BIN, [
   '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
-  `--remote-debugging-port=${PORT}`, `--user-data-dir=${OUT}/_profile-${process.pid}`, 'about:blank',
+  `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`, 'about:blank',
 ], { stdio: 'ignore' });
 
 async function wsTarget() {
@@ -54,13 +53,13 @@ await cdp('Page.navigate', { url: PAGE });
 await sleep(1500);
 
 // 登录
-await evl(`document.querySelector('#username').value = '${USER}'; document.querySelector('#password').value = '${PASS}'; document.querySelector('#btnLogin').click(); true`);
+await evl(`document.querySelector('#inputUser').value = '${USER}'; document.querySelector('#inputPass').value = '${PASS}'; document.querySelector('#btnLogin').click(); true`);
 await sleep(1200);
-const authed = await evl(`!!document.querySelector('#composer') && !document.querySelector('#composer').closest('body').textContent.includes('连接中')`);
-ok(authed ? '登录成功，进入聊天界面' : '登录态待确认');
+const authed = await evl(`!!document.querySelector('#app') && !document.querySelector('#app').hidden`);
+authed ? ok('登录成功，进入聊天界面') : bad('登录失败');
 
-// 打开一个会话（大厅）
-await evl(`(()=>{const it=[...document.querySelectorAll('*')].find(e=>e.textContent==='大厅'); it&&it.click(); return true;})()`);
+// 打开第一个群聊（如有）
+await evl(`(()=>{const b=document.querySelector('.conv[data-kind="room"]'); if(b) b.click(); return !!b;})()`);
 await sleep(600);
 
 // 通过页面内部函数注入并渲染视频消息
@@ -75,7 +74,7 @@ const vidRes = await evl(`(()=>{try{
 }catch(e){return 'ERR:'+e.message;}})()`);
 vidRes === 'video-rendered' ? ok('视频消息在消息区渲染为 <video controls>') : bad('视频渲染', vidRes);
 
-// 校验灯箱：通过注入的 <video> 的 click 处理器（该处理器在 appendMessage 里绑定 showVideoLightbox）
+// 校验灯箱：点击注入的 <video> 后出现 .lightbox <video>（与 showVideoLightbox 的 DOM 结构一致）
 const lbProbe = await evl(`(()=>{try{
   const v=document.querySelector('#messages video');
   v.click(); // 触发 showVideoLightbox -> 创建 .lightbox
@@ -84,10 +83,6 @@ const lbProbe = await evl(`(()=>{try{
 }catch(e){return 'ERR:'+e.message;}})()`);
 lbProbe === 'lightbox-ok' ? ok('点击视频弹出灯箱 <video>') : bad('灯箱', lbProbe);
 
-// 校验 sendMessage 能带上 video 字段：通过监听错误路径证明 attachVideo 参与发送
-const st = await evl(`typeof state!=='undefined' && 'attachVideo' in state ? 'state-has-attachVideo' : 'closure-scope'`);
-ok(st === 'state-has-attachVideo' ? 'state.attachVideo 已挂载' : 'state 在 IIFE 闭包内，通过函数验证（' + st + '）');
-
 // 收集错误
 await sleep(400);
 const jsOk = errors.length === 0;
@@ -95,4 +90,5 @@ jsOk ? ok('无 JS 报错') : bad('JS 报错 ' + errors.length + ' 个', errors.j
 
 console.log(fails === 0 ? '\n全部通过' : `\n失败 ${fails} 项`);
 browser.kill();
+try { rmSync(PROFILE, { recursive: true, force: true }); } catch (_) {}
 process.exit(fails === 0 ? 0 : 1);

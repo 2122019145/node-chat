@@ -54,9 +54,7 @@ const S2C = Object.freeze({
 const ERR = Object.freeze({
   UNAUTHORIZED: 'unauthorized',
   BAD_REQUEST: 'bad_request',
-  NOT_FOUND: 'not_found',
   NOT_IN_ROOM: 'not_in_room',
-  ALREADY_IN_ROOM: 'already_in_room',
   RATE_LIMIT: 'rate_limit',
   SECURE_REQUIRED: 'secure_required', // 服务端要求加密，客户端却发了明文
   INTERNAL: 'internal',
@@ -67,8 +65,6 @@ const LIMITS = Object.freeze({
   // 加密后整帧变 base64（+33%）并带 iv/tag，明文上限不变但线上体积变大
   MAX_LINE_SECURE: 4096 * 1024,
   MAX_TEXT: 4000, // 单条消息最大字符数
-  MAX_ROOM_NAME: 32,
-  MAX_USERNAME: 24,
   MAX_HISTORY: 200, // 单次拉取的最大历史条数
   HISTORY_KEEP: 500, // 每个会话保留的历史条数
   MAX_IMAGE_LEN: 600 * 1000, // 单张图片（data URL）最大长度

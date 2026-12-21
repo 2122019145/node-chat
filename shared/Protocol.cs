@@ -5,6 +5,7 @@ namespace NodeChat
 {
     /// <summary>
     /// 协议常量：TCP + NDJSON，与 node-chat / 安卓端完全一致。
+    /// cli 与 desktop 共用一份，避免两套常量表漂移。
     /// </summary>
     internal static class Protocol
     {
@@ -28,7 +29,6 @@ namespace NodeChat
         public const string AUTH_OK = "auth_ok";
         public const string AUTH_ERR = "auth_err";
         public const string JOIN_OK = "join_ok";
-        public const string LEAVE_OK = "leave_ok";
         public const string ACK = "ack";
         public const string ERROR = "error";
         public const string PONG = "pong";
@@ -36,7 +36,6 @@ namespace NodeChat
         public const string PRESENCE = "presence";
 
         public const int MAX_TEXT = 4000;
-        public const int MAX_IMAGE_LEN = 600 * 1000;   // 单张图片 data URL 上限
         public const int MAX_AVATAR_LEN = 100 * 1000;  // 头像 data URL 上限
         public const int DEFAULT_PORT = 9099;
         /// <summary>网页网关的 HTTP 端口（文件上传走它，服务端和网关一般同机）</summary>

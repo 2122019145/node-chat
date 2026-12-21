@@ -29,7 +29,6 @@ class ChatConn extends EventEmitter {
     /** 服务端指纹记录文件；false 表示不落盘 */
     this.pinFile = opts.pinFile;
     this.crypto = null;
-    this.fingerprint = null;
 
     this._socket = null;
     this._decoder = null;
@@ -38,7 +37,6 @@ class ChatConn extends EventEmitter {
     this._waiting = new Map();
     this._pingTimer = null;
     this._destroyed = false;
-    this.lastRxAt = 0;
     this.authInfo = null;
   }
 
@@ -128,22 +126,13 @@ class ChatConn extends EventEmitter {
     const pins = this.pinFile === false ? null : new SB.PinStore(this.pinFile);
     const pinned = pins ? pins.get(this.host, this.port) : null;
     const result = SB.finishHandshake(data, keys, pubRaw, pinned);
-    if (pins && !pinned) {
-      try {
-        pins.set(this.host, this.port, result.fp);
-      } catch (writeErr) {
-        // 记不住指纹不影响本次连接（签名已校验），但必须让守护日志看见
-        this.pinWarning = writeErr.message;
-        this.emit('pinWarning', writeErr);
-      }
-    }
+    // PinStore.set 写不进去时会内部吞掉，不影响本次连接（签名已校验）
+    if (pins && !pinned) pins.set(this.host, this.port, result.fp);
     this.crypto = result.channel;
-    this.fingerprint = result.fp;
     this.emit('secure', { fp: result.fp, pinned: !!pinned });
   }
 
   _onData(chunk) {
-    this.lastRxAt = Date.now();
     this._buf += this._decoder.write(chunk);
     if (this._buf.length > MAX_LINE * 4) {
       // 防御：脏数据导致缓冲无限增长
@@ -229,7 +218,7 @@ class ChatConn extends EventEmitter {
     // 3) 服务器推送
     if (type === 'msg' || type === 'group') return this.emit('message', frame.data || {}, type);
     if (type === 'system' || type === 'presence') return this.emit('notice', frame.data || {}, type);
-    // pong 落这里，刷新 lastRxAt 就够了
+    // pong 落这里，无需额外处理
   }
 
   _request(type, data, opts) {

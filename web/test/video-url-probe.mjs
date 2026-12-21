@@ -2,23 +2,22 @@
 // 验证 <video src> 渲染与点击灯箱，且无 JS 报错。
 // 用法: node test/video-url-probe.mjs http://127.0.0.1:8080/
 import { spawn } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const PAGE = process.argv[2] || 'http://127.0.0.1:8080/';
-const OUT = 'D:/dsh1/node/web-shots-video-url-probe';
+const PROFILE = mkdtempSync(join(tmpdir(), 'nc-web-video-url-probe-'));
 const BIN = process.env.EDGE_BIN || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const PORT = 9336;
+const PORT = Number(process.env.CDP_PORT) || 9336;
 const USER = 'webVUrl';
 const PASS = 'pw1';
 const VURL = '/files/abcd1234.mp4';
 
-mkdirSync(OUT, { recursive: true });
-try { rmSync(`${OUT}/_profile`, { recursive: true, force: true }); } catch (_) {}
-
 const browser = spawn(BIN, [
   '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check',
-  `--remote-debugging-port=${PORT}`, `--user-data-dir=${OUT}/_profile-${process.pid}`, 'about:blank',
+  `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`, 'about:blank',
 ], { stdio: 'ignore' });
 
 async function wsTarget() {
@@ -54,10 +53,10 @@ await cdp('Page.enable'); await cdp('Runtime.enable');
 await cdp('Page.navigate', { url: PAGE });
 await sleep(1500);
 
-await evl(`document.querySelector('#username').value = '${USER}'; document.querySelector('#password').value = '${PASS}'; document.querySelector('#btnLogin').click(); true`);
+await evl(`document.querySelector('#inputUser').value = '${USER}'; document.querySelector('#inputPass').value = '${PASS}'; document.querySelector('#btnLogin').click(); true`);
 await sleep(1200);
 
-await evl(`(()=>{const it=[...document.querySelectorAll('*')].find(e=>e.textContent==='大厅'); it&&it.click(); return true;})()`);
+await evl(`(()=>{const b=document.querySelector('.conv[data-kind="room"]'); if(b) b.click(); return !!b;})()`);
 await sleep(600);
 
 // 注入带 videoUrl 的消息，验证渲染为 <video src>
@@ -87,4 +86,5 @@ jsOk ? ok('无 JS 报错') : bad('JS 报错 ' + errors.length + ' 个', errors.j
 
 console.log(fails === 0 ? '\n全部通过' : `\n失败 ${fails} 项`);
 browser.kill();
+try { rmSync(PROFILE, { recursive: true, force: true }); } catch (_) {}
 process.exit(fails === 0 ? 0 : 1);

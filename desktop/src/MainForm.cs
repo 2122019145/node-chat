@@ -76,7 +76,6 @@ namespace NodeChat
 
         private Panel composer;
         private Panel attachPanel;
-        private PictureBox attachThumb;
         private Label attachName;
         private FlatButton attachRemove;
         private FlatButton attachButton;
@@ -282,7 +281,7 @@ namespace NodeChat
             {
                 RefreshWho();
                 if (IsRoom(currentKey)) RefreshMembers(RoomOf(currentKey));
-                LoadHistory(currentKey, true);
+                LoadHistory(currentKey);
                 toast.Show("已刷新");
             };
             header.Controls.Add(refreshButton);
@@ -336,11 +335,6 @@ namespace NodeChat
                 Ui.StrokeRound(e.Graphics, new Rectangle(0, 0, attachPanel.Width - 1, attachPanel.Height - 1), Ui.S(8), Theme.Border, 1f);
             };
             composer.Controls.Add(attachPanel);
-
-            attachThumb = new PictureBox();
-            attachThumb.SizeMode = PictureBoxSizeMode.Zoom;
-            attachThumb.BackColor = Color.White;
-            attachPanel.Controls.Add(attachThumb);
 
             attachName = new Label();
             attachName.AutoSize = false;
@@ -461,7 +455,6 @@ namespace NodeChat
             if (attachPanel.Visible)
             {
                 attachPanel.SetBounds(innerX, Ui.S(12), innerW, Ui.S(64));
-                attachThumb.SetBounds(Ui.S(6), Ui.S(6), Ui.S(84), Ui.S(52));
                 attachName.SetBounds(Ui.S(100), Ui.S(14), Math.Max(Ui.S(60), innerW - Ui.S(220)), Ui.S(20));
                 attachRemove.SetBounds(innerW - Ui.S(60), Ui.S(20), Ui.S(50), Ui.S(24));
             }
@@ -591,7 +584,6 @@ namespace NodeChat
                 it.Title = u + (u == me ? "（我）" : "");
                 it.Sub = u == me ? "这是你" : "点击发私聊";
                 it.Online = true;
-                it.Self = u == me;
                 it.AvatarUser = u;
                 it.AvatarUrl = AvatarOf(u);
                 items.Add(it);
@@ -626,10 +618,6 @@ namespace NodeChat
                     items.Add(it);
                 }
             }
-            else
-            {
-            }
-
             rightList.SelectedKey = "";
             rightList.SetItems(items);
         }
@@ -677,7 +665,7 @@ namespace NodeChat
             RefreshRightPanel();
             input.Box.Focus();
             if (c.IsRoom) RefreshMembers(c.Name);
-            LoadHistory(key, false);
+            LoadHistory(key);
             joinIfNeeded(c);
         }
 
@@ -708,7 +696,7 @@ namespace NodeChat
             client.Send(Protocol.JOIN, Protocol.Data("room", c.Name));
         }
 
-        private void LoadHistory(string key, bool force)
+        private void LoadHistory(string key)
         {
             if (string.IsNullOrEmpty(key)) return;
             Conversation c = EnsureConv(key);
@@ -740,10 +728,8 @@ namespace NodeChat
         private void clientsideInit()
         {
             // 房间列表来自 auth_ok
-            List<object> rs = null;
             client.Send(Protocol.ROOMS, Protocol.Data());
             client.Send(Protocol.WHO, Protocol.Data());
-            requestAllAvatarsSoon();
 
             string first = "";
             if (rooms.Count > 0) first = "room:" + rooms[0].Name;
@@ -762,11 +748,6 @@ namespace NodeChat
                 }
             }
             if (!string.IsNullOrEmpty(first)) SelectConv(first);
-        }
-
-        private void requestAllAvatarsSoon()
-        {
-            // who 会返回头像表；这里不额外请求
         }
 
         public void SeedRooms(Dictionary<string, object> auth)
@@ -872,20 +853,6 @@ namespace NodeChat
             m.Image = Json.S(d, "image");
             object fileObj;
             if (d.TryGetValue("file", out fileObj)) m.File = fileObj as Dictionary<string, object>;
-            object menObj;
-            if (d.TryGetValue("mentions", out menObj))
-            {
-                List<object> raw = menObj as List<object>;
-                if (raw != null)
-                {
-                    m.Mentions = new List<string>();
-                    foreach (object o in raw)
-                    {
-                        string s = o as string;
-                        if (!string.IsNullOrEmpty(s)) m.Mentions.Add(s);
-                    }
-                }
-            }
             m.Ts = Json.N(d, "ts");
             if (m.Ts <= 0) m.Ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             m.Self = m.From == me;
@@ -896,29 +863,24 @@ namespace NodeChat
         private void OnPrivate(Dictionary<string, object> d)
         {
             ChatMessage m = FromData(d, "dm");
-            bool mine = m.From == me;
-            string peer = mine ? m.To : m.From;
-            string key = "dm:" + peer;
-            Conversation c = EnsureConv(key);
-            c.Name = peer;
-            AppendTo(c, m, !mine && currentKey != key);
-            EnsureAvatar(m.From);
-            if (!mine && m.From != me && !IsActive())
-            {
-                try { SystemSounds.Asterisk.Play(); } catch { }
-            }
+            string peer = m.Self ? m.To : m.From;
+            DeliverIncoming("dm:" + peer, peer, m);
         }
 
         private void OnGroup(Dictionary<string, object> d)
         {
             ChatMessage m = FromData(d, "group");
-            string key = "room:" + m.Room;
+            DeliverIncoming("room:" + m.Room, m.Room, m);
+        }
+
+        /// <summary>私聊 / 群聊收到新消息后的统一入列、提示音处理</summary>
+        private void DeliverIncoming(string key, string name, ChatMessage m)
+        {
             Conversation c = EnsureConv(key);
-            c.Name = m.Room;
-            bool mine = m.From == me;
-            AppendTo(c, m, !mine && currentKey != key);
+            c.Name = name;
+            AppendTo(c, m, !m.Self && currentKey != key);
             EnsureAvatar(m.From);
-            if (!mine && !IsActive())
+            if (!m.Self && m.From != me && !IsActive())
             {
                 try { SystemSounds.Asterisk.Play(); } catch { }
             }
@@ -1038,7 +1000,7 @@ namespace NodeChat
                     }
                 case "member_joined":
                 case "member_left":
-                    if (Json.S(d, "room") == RoomOf(currentKey)) RefreshMembers(Json.S(d, "room"));
+                    if (IsRoom(currentKey) && Json.S(d, "room") == RoomOf(currentKey)) RefreshMembers(Json.S(d, "room"));
                     break;
             }
         }
@@ -1264,22 +1226,12 @@ namespace NodeChat
             Conversation c = EnsureConv(currentKey);
             Dictionary<string, object> data = new Dictionary<string, object>();
             List<string> mentions = MentionsOf(text);
-            if (c.IsRoom)
-            {
-                data["room"] = c.Name;
-                data["text"] = text;
-                if (pendingFile != null) data["file"] = pendingFile;
-                if (mentions.Count > 0) data["mentions"] = mentions;
-                client.Send(Protocol.GROUP, data);
-            }
-            else
-            {
-                data["to"] = c.Name;
-                data["text"] = text;
-                if (pendingFile != null) data["file"] = pendingFile;
-                if (mentions.Count > 0) data["mentions"] = mentions;
-                client.Send(Protocol.MSG, data);
-            }
+            if (c.IsRoom) data["room"] = c.Name;
+            else data["to"] = c.Name;
+            data["text"] = text;
+            if (pendingFile != null) data["file"] = pendingFile;
+            if (mentions.Count > 0) data["mentions"] = mentions;
+            client.Send(c.IsRoom ? Protocol.GROUP : Protocol.MSG, data);
             input.Value = "";
             ClearAttachment();
             UpdateCharCount();
@@ -1319,8 +1271,6 @@ namespace NodeChat
                 Dictionary<string, object> f = FileUpload.Upload(host, Protocol.GATEWAY_PORT, path, 60000);
                 pendingFile = f;
                 pendingFileName = Json.S(f, "name");
-                attachThumb.Image = null;
-                attachThumb.Visible = false;
                 attachName.Text = "📄 " + pendingFileName + "　·　" + (fi.Length / 1024) + " KB（已上传）";
                 attachPanel.Visible = true;
                 LayoutChildren();
@@ -1393,14 +1343,9 @@ namespace NodeChat
         }
 
         private void ClearAttachment()
-        {            pendingFile = null;
+        {
+            pendingFile = null;
             pendingFileName = "";
-            if (attachThumb.Image != null)
-            {
-                Image old = attachThumb.Image;
-                attachThumb.Image = null;
-                try { old.Dispose(); } catch { }
-            }
             attachPanel.Visible = false;
             LayoutChildren();
         }
@@ -1446,7 +1391,7 @@ namespace NodeChat
                 try
                 {
                     Cursor = Cursors.WaitCursor;
-                    string url = ImageTools.ToDataUrl(dlg.FileName, 160, Protocol.MAX_AVATAR_LEN - 4000);
+                    string url = ImageTools.ToAvatarDataUrl(dlg.FileName, 160, Protocol.MAX_AVATAR_LEN - 4000);
                     client.Send(Protocol.PROFILE, Protocol.Data("action", "set", "avatar", url));
                     avatars[me] = url;
                     myAvatar = url;
@@ -1544,7 +1489,7 @@ namespace NodeChat
             {
                 Conversation conv = EnsureConv(currentKey);
                 joinIfNeeded(conv);
-                LoadHistory(currentKey, true);
+                LoadHistory(currentKey);
             }
             toast.Show("已重新连接");
         }

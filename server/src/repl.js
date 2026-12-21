@@ -24,7 +24,7 @@ const readline = require('readline');
 const { connect, fileToDataUrl } = require('./client-lib');
 const { createParser } = require('./options');
 
-const parse = createParser(['host', 'port', 'p', 'user', 'u', 'password', 'k', 'room', 'with', 'limit']);
+const parse = createParser(['host', 'port', 'p', 'user', 'u', 'password', 'k', 'room', 'with']);
 
 const C = {
   reset: '\x1b[0m',

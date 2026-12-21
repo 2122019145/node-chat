@@ -334,12 +334,6 @@ public final class Json {
         return (int) getLong(map, key, def);
     }
 
-    public static boolean getBool(Map<String, Object> map, String key, boolean def) {
-        if (map == null) return def;
-        Object v = map.get(key);
-        return v instanceof Boolean ? (Boolean) v : def;
-    }
-
     public static Map<String, Object> getMap(Map<String, Object> map, String key) {
         if (map == null) return null;
         return asObject(map.get(key));

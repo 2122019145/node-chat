@@ -16,15 +16,11 @@ namespace NodeChat
         public string Text = "";
         public string Image = "";
         public Dictionary<string, object> File; // {url,name,size,mime}
-        public List<string> Mentions;
-        public string Event = "";
         public long Ts;
         public bool Self;
         public bool IsSystem;
         public bool IsAnnouncement;
         public bool Offline;
-
-        public bool IsPrivate { get { return Kind == "dm"; } }
     }
 
     /// <summary>聊天图片解码缓存（避免滚动时反复 base64 解码）</summary>
@@ -130,23 +126,6 @@ namespace NodeChat
                 scroll = MaxScroll;
                 stick = true;
             }
-            Invalidate();
-        }
-
-        public void UpdateLast()
-        {
-            Relayout();
-            if (stick) scroll = MaxScroll;
-            Invalidate();
-        }
-
-        public void Clear()
-        {
-            Messages.Clear();
-            rows.Clear();
-            contentHeight = 0;
-            scroll = 0;
-            stick = true;
             Invalidate();
         }
 
@@ -679,32 +658,7 @@ namespace NodeChat
 
         private void SaveImage(string dataUrl)
         {
-            using (SaveFileDialog dlg = new SaveFileDialog())
-            {
-                dlg.Filter = "PNG 图片|*.png|JPEG 图片|*.jpg";
-                dlg.FileName = "node-chat-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".png";
-                if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                try
-                {
-                    if (dlg.FileName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase))
-                    {
-                        using (Image img = ImageCache.Get(dataUrl))
-                        {
-                            if (img == null) throw new FormatException("图片已失效");
-                            img.Save(dlg.FileName, System.Drawing.Imaging.ImageFormat.Jpeg);
-                        }
-                    }
-                    else
-                    {
-                        ImageTools.SaveDataUrl(dataUrl, dlg.FileName);
-                    }
-                    MessageBox.Show(this, "图片已保存", "完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(this, ex.Message, "保存失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
-            }
+            ImageSave.Save(this, dataUrl, ImageCache.Get(dataUrl), false);
         }
     }
 }

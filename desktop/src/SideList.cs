@@ -14,7 +14,6 @@ namespace NodeChat
         public string Sub = "";
         public int Badge;
         public bool Online;
-        public bool Self;
         public string AvatarUser = "";
         public string AvatarUrl = "";
         public string Right = "";         // header 右侧的小字（如计数/加号）

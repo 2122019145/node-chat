@@ -284,7 +284,6 @@ namespace NodeChat
                 hostField.Value = e.Host;
                 portField.Value = e.Port.ToString();
                 userField.Value = e.User;
-                rememberBox.Checked = prefs.RememberServer;
             }
             else
             {
@@ -292,7 +291,6 @@ namespace NodeChat
                 portField.Value = prefs.LastPort.Length > 0 ? prefs.LastPort : Protocol.DEFAULT_PORT.ToString();
                 userField.Value = prefs.LastUser;
             }
-            if (string.IsNullOrEmpty(passField.Value)) passField.Value = "";
             ActiveControl = userField.Box;
         }
 

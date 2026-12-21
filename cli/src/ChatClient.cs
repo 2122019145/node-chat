@@ -1,9 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
-using System.IO;
 
 namespace NodeChat
 {
@@ -14,7 +10,6 @@ namespace NodeChat
         private int _seq;
 
         public string Me { get; private set; }
-        public Dictionary<string, object> AuthData { get; private set; }
 
         public void Connect(string host, int port, int connectTimeoutMs)
         {
@@ -37,11 +32,13 @@ namespace NodeChat
                 Dictionary<string, object> data = Json.Obj(Get(f, "data"));
 
                 if (type == Protocol.AUTH_ERR)
-                    throw new ChatException("auth_failed", Json.S(data, "message") ?? "认证失败");
+                {
+                    string msg = Json.S(data, "message");
+                    throw new ChatException("auth_failed", msg.Length > 0 ? msg : "认证失败");
+                }
                 if (type == Protocol.AUTH_OK)
                 {
                     Me = Json.S(data, "user");
-                    AuthData = data;
                     return data;
                 }
                 // system / presence 等非认证帧忽略
@@ -73,13 +70,16 @@ namespace NodeChat
 
                 Dictionary<string, object> payload = Json.Obj(Get(f, "data")) ?? new Dictionary<string, object>();
                 if (frameType == Protocol.ERROR)
-                    throw new ChatException(Json.S(payload, "code"), Json.S(payload, "message") ?? "服务端返回错误");
+                {
+                    string msg = Json.S(payload, "message");
+                    throw new ChatException(Json.S(payload, "code"), msg.Length > 0 ? msg : "服务端返回错误");
+                }
                 return payload;
             }
         }
 
         /// <summary>只发不收（join/leave/ping 之类不关心结果时用）</summary>
-        public void Send(string type, Dictionary<string, object> data)
+        private void Send(string type, Dictionary<string, object> data)
         {
             _sock.WriteLine(Protocol.Frame(type, data, null));
         }
@@ -109,87 +109,6 @@ namespace NodeChat
             if (string.IsNullOrEmpty(line)) return null;
             try { return Json.Obj(Json.Parse(line)); }
             catch { return null; }
-        }
-    }
-
-    /// <summary>图片转 data URL：小图直传，大图自动缩放 + JPEG 压缩</summary>
-    internal static class ImageTools
-    {
-        public static string ToDataUrl(string path, int maxLen, int maxDim)
-        {
-            if (!File.Exists(path)) throw new UsageException("图片文件不存在：" + path);
-            byte[] raw = File.ReadAllBytes(path);
-            string direct = "data:" + MimeOf(path) + ";base64," + Convert.ToBase64String(raw);
-            if (direct.Length <= maxLen) return direct;
-
-            using (Image img = Image.FromFile(path))
-            {
-                int dim = maxDim;
-                for (int round = 0; round < 6; round++)
-                {
-                    using (Bitmap scaled = Resize(img, dim))
-                    {
-                        foreach (int quality in new[] { 82, 72, 62, 50 })
-                        {
-                            string url = "data:image/jpeg;base64," +
-                                         Convert.ToBase64String(EncodeJpeg(scaled, quality));
-                            if (url.Length <= maxLen) return url;
-                        }
-                    }
-                    dim = Math.Max(96, dim * 3 / 4);
-                }
-            }
-            throw new ChatException("image_too_large",
-                "图片压到最小仍超过 " + maxLen + " 字符，请换一张小一点的图");
-        }
-
-        private static string MimeOf(string path)
-        {
-            switch (Path.GetExtension(path).ToLowerInvariant())
-            {
-                case ".jpg":
-                case ".jpeg": return "image/jpeg";
-                case ".gif": return "image/gif";
-                case ".webp": return "image/webp";
-                case ".bmp": return "image/bmp";
-                default: return "image/png";
-            }
-        }
-
-        private static Bitmap Resize(Image src, int maxDim)
-        {
-            double scale = Math.Min(1.0, (double)maxDim / Math.Max(src.Width, src.Height));
-            int w = Math.Max(1, (int)Math.Round(src.Width * scale));
-            int h = Math.Max(1, (int)Math.Round(src.Height * scale));
-            Bitmap bmp = new Bitmap(w, h, PixelFormat.Format24bppRgb);
-            using (Graphics g = Graphics.FromImage(bmp))
-            {
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.SmoothingMode = SmoothingMode.HighQuality;
-                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                g.Clear(Color.White);
-                g.DrawImage(src, 0, 0, w, h);
-            }
-            return bmp;
-        }
-
-        private static byte[] EncodeJpeg(Bitmap bmp, int quality)
-        {
-            ImageCodecInfo jpeg = null;
-            foreach (ImageCodecInfo c in ImageCodecInfo.GetImageEncoders())
-            {
-                if (c.FormatID == ImageFormat.Jpeg.Guid) { jpeg = c; break; }
-            }
-            using (EncoderParameters p = new EncoderParameters(1))
-            {
-                p.Param[0] = new EncoderParameter(Encoder.Quality, (long)quality);
-                using (MemoryStream ms = new MemoryStream())
-                {
-                    if (jpeg != null) bmp.Save(ms, jpeg, p);
-                    else bmp.Save(ms, ImageFormat.Jpeg);
-                    return ms.ToArray();
-                }
-            }
         }
     }
 }

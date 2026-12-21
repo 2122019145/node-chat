@@ -482,8 +482,6 @@ code { font-size: 12px; background: var(--line-soft); padding: 1px 5px; border-r
   border: 1px solid var(--line);
   background: var(--panel-2);
 }
-.attach img { display: block; max-height: 110px; max-width: 220px; object-fit: contain; }
-.attach video { display: block; max-height: 120px; max-width: 260px; object-fit: contain; background: #000; }
 /* 通用文件：待发送的小卡片 */
 .attach {
   align-items: center;

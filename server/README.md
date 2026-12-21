@@ -269,7 +269,7 @@ node src/server.js --host 0.0.0.0 --port 9099 --data ./data --demo
 | `system` | `{event, ...}` | 系统通知：`announcement` / `avatar` / `user_joined` 等 |
 | `pong` | `{at}` | 心跳应答 |
 
-错误码：`unauthorized`、`bad_request`、`not_found`、`not_in_room`、`already_in_room`、`rate_limit`、`internal`。
+错误码：`unauthorized`、`bad_request`、`not_in_room`、`rate_limit`、`secure_required`、`internal`。
 
 ### 用原始 socket 对接
 

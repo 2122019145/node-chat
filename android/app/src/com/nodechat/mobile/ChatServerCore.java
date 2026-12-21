@@ -2,7 +2,6 @@ package com.nodechat.mobile;
 
 import java.io.BufferedInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -64,10 +63,6 @@ public class ChatServerCore {
     private Persistence persistence;
     private Thread acceptThread;
 
-    public ChatServerCore() {
-        this(DEFAULT_PORT, "node-chat-mobile");
-    }
-
     public ChatServerCore(int port, String serverName) {
         this.requestedPort = port;
         this.serverName = serverName == null ? "node-chat-mobile" : serverName;
@@ -80,10 +75,6 @@ public class ChatServerCore {
 
     public void addListener(Listener listener) {
         if (listener != null) listeners.add(listener);
-    }
-
-    public void removeListener(Listener listener) {
-        listeners.remove(listener);
     }
 
     /** 启动服务端（阻塞返回后已在后台接受连接） */
@@ -300,6 +291,19 @@ public class ChatServerCore {
     }
 
     // ------------------------------------------------------------------ 私聊
+    /** 私聊与群聊共用的文本/图片校验；不通过时已回错误帧 */
+    private boolean validateContent(Session session, String text, String image, String id) {
+        if (!Protocol.isValidText(text) && image == null) {
+            error(session, Protocol.ERR_BAD_REQUEST, "消息内容长度需在 1~" + Protocol.MAX_TEXT + " 之间", id);
+            return false;
+        }
+        if (image != null && !Protocol.isValidImageDataUrl(image)) {
+            error(session, Protocol.ERR_BAD_REQUEST, "图片格式非法或超过大小限制", id);
+            return false;
+        }
+        return true;
+    }
+
     private void handlePrivateMessage(Session session, Map<String, Object> data, String id) {
         String to = Json.getStr(data, "to");
         String text = Json.getStr(data, "text", "");
@@ -308,14 +312,7 @@ public class ChatServerCore {
             error(session, Protocol.ERR_BAD_REQUEST, "收件人用户名非法", id);
             return;
         }
-        if (!Protocol.isValidText(text) && image == null) {
-            error(session, Protocol.ERR_BAD_REQUEST, "消息内容长度需在 1~" + Protocol.MAX_TEXT + " 之间", id);
-            return;
-        }
-        if (image != null && !Protocol.isValidImageDataUrl(image)) {
-            error(session, Protocol.ERR_BAD_REQUEST, "图片格式非法或超过大小限制", id);
-            return;
-        }
+        if (!validateContent(session, text, image, id)) return;
         if (to.equals(session.user)) {
             error(session, Protocol.ERR_BAD_REQUEST, "不能给自己发私聊", id);
             return;
@@ -360,14 +357,7 @@ public class ChatServerCore {
             error(session, Protocol.ERR_BAD_REQUEST, "群名称非法", id);
             return;
         }
-        if (!Protocol.isValidText(text) && image == null) {
-            error(session, Protocol.ERR_BAD_REQUEST, "消息内容长度需在 1~" + Protocol.MAX_TEXT + " 之间", id);
-            return;
-        }
-        if (image != null && !Protocol.isValidImageDataUrl(image)) {
-            error(session, Protocol.ERR_BAD_REQUEST, "图片格式非法或超过大小限制", id);
-            return;
-        }
+        if (!validateContent(session, text, image, id)) return;
         if (!isMember(room, session.user)) {
             error(session, Protocol.ERR_NOT_IN_ROOM, "你还不是群「" + room + "」的成员，请先 join", id);
             return;
@@ -410,7 +400,6 @@ public class ChatServerCore {
             Room r = ensureRoom(room);
             if (!r.members.contains(session.user)) r.members.add(session.user);
             members = new ArrayList<>(r.members);
-            session.rooms.add(room);
         }
         saveRooms();
 
@@ -440,7 +429,6 @@ public class ChatServerCore {
             if (r != null) {
                 r.members.remove(session.user);
             }
-            session.rooms.remove(room);
         }
         saveRooms();
         send(session, Protocol.frame(Protocol.S2C_LEAVE_OK, kv("room", room, "ok", true), id));
@@ -607,10 +595,6 @@ public class ChatServerCore {
         }
     }
 
-    public void broadcast(String text) {
-        broadcast(text, "系统");
-    }
-
     public List<Object> listRooms() {
         List<Object> list = new ArrayList<>();
         synchronized (lock) {
@@ -745,7 +729,7 @@ public class ChatServerCore {
     }
 
     /** 构造一个保持插入顺序的 map（kv 可变参数） */
-    private static Map<String, Object> kv(Object... pairs) {
+    static Map<String, Object> kv(Object... pairs) {
         Map<String, Object> map = new LinkedHashMap<>();
         for (int i = 0; i + 1 < pairs.length; i += 2) {
             map.put(String.valueOf(pairs[i]), pairs[i + 1]);
@@ -796,6 +780,21 @@ public class ChatServerCore {
                         }
                     }
                     rooms.put(r.name, r);
+                }
+            }
+            String rawDms = persistence.load("dms");
+            if (rawDms != null && !rawDms.isEmpty()) {
+                Map<String, Object> obj = Json.parseObject(rawDms);
+                dmHistory.clear();
+                for (Map.Entry<String, Object> e : obj.entrySet()) {
+                    List<Object> msgs = Json.asArray(e.getValue());
+                    if (msgs == null) continue;
+                    List<Map<String, Object>> list = new ArrayList<>();
+                    for (Object m : msgs) {
+                        Map<String, Object> mo = Json.asObject(m);
+                        if (mo != null) list.add(mo);
+                    }
+                    dmHistory.put(e.getKey(), list);
                 }
             }
         } catch (Exception ignored) {
@@ -882,7 +881,6 @@ public class ChatServerCore {
         final BufferedInputStream in;
         final OutputStream out;
         String user;
-        final Set<String> rooms = new LinkedHashSet<>();
         volatile boolean closed = false;
 
         Session(Socket socket) throws IOException {

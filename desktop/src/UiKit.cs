@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Drawing.Text;
 using System.Windows.Forms;
 
 namespace NodeChat
@@ -122,11 +121,6 @@ namespace NodeChat
             TextRenderer.DrawText(g, text, font, rect, color, WrapFlags);
         }
 
-        public static void DrawLine(Graphics g, string text, Font font, Color color, Rectangle rect, TextFormatFlags flags)
-        {
-            TextRenderer.DrawText(g, text, font, rect, color, flags);
-        }
-
         public static string Hm(long ms)
         {
             if (ms <= 0) return "";
@@ -201,8 +195,8 @@ namespace NodeChat
         }
     }
 
-    /// <summary>扁平按钮：Primary / Soft / Ghost / Danger / Link</summary>
-    internal enum ButtonKind { Primary, Soft, Ghost, Danger, Link }
+    /// <summary>扁平按钮：Primary / Soft / Ghost / Link</summary>
+    internal enum ButtonKind { Primary, Soft, Ghost, Link }
 
     internal sealed class FlatButton : Control
     {
@@ -251,10 +245,6 @@ namespace NodeChat
                     fill = down ? Color.FromArgb(233, 237, 245) : (hover ? Theme.Hover : Color.Transparent);
                     fg = Enabled ? Theme.Text : Theme.Faint;
                     border = Color.FromArgb(226, 230, 239);
-                    break;
-                case ButtonKind.Danger:
-                    fill = hover ? Color.FromArgb(253, 240, 240) : Color.Transparent;
-                    fg = Theme.Red;
                     break;
                 case ButtonKind.Link:
                     fg = hover ? Theme.AccentDark : Theme.Accent;
@@ -397,7 +387,6 @@ namespace NodeChat
     {
         public string User = "";
         public string DataUrl = "";
-        public int Ring;
 
         public AvatarBox()
         {
@@ -414,13 +403,6 @@ namespace NodeChat
             Rectangle r = new Rectangle(0, 0, Width, Height);
             Image img = AvatarCache.Get(User, DataUrl, Math.Max(8, Width));
             Ui.DrawAvatar(g, r, img, User);
-            if (Ring > 0)
-            {
-                using (Pen pen = new Pen(Color.White, Ui.S(Ring)))
-                {
-                    g.DrawEllipse(pen, new Rectangle(r.X + Ring / 2, r.Y + Ring / 2, r.Width - Ring, r.Height - Ring));
-                }
-            }
         }
     }
 
@@ -487,7 +469,7 @@ namespace NodeChat
     {
         private readonly TextField field;
 
-        private PromptBox(string title, string label, string initial, bool multiline)
+        private PromptBox(string title, string label, string initial)
         {
             Text = title;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -497,7 +479,7 @@ namespace NodeChat
             ShowInTaskbar = false;
             BackColor = Theme.Surface;
             Font = Ui.F(9f);
-            ClientSize = new Size(Ui.S(420), Ui.S(multiline ? 240 : 168));
+            ClientSize = new Size(Ui.S(420), Ui.S(168));
 
             Label lbl = new Label();
             lbl.Text = label;
@@ -506,10 +488,10 @@ namespace NodeChat
             lbl.Location = new Point(Ui.S(20), Ui.S(18));
             Controls.Add(lbl);
 
-            field = new TextField(multiline);
+            field = new TextField(false);
             field.Value = initial ?? "";
             field.SetPlaceholder(label);
-            field.SetBounds(Ui.S(20), Ui.S(42), ClientSize.Width - Ui.S(40), Ui.S(multiline ? 110 : 40));
+            field.SetBounds(Ui.S(20), Ui.S(42), ClientSize.Width - Ui.S(40), Ui.S(40));
             Controls.Add(field);
 
             Button ok = Make("确定", Theme.Accent, Color.White);
@@ -542,17 +524,7 @@ namespace NodeChat
 
         public static string Ask(IWin32Window owner, string title, string label, string initial)
         {
-            using (PromptBox f = new PromptBox(title, label, initial, false))
-            {
-                if (f.ShowDialog(owner) != DialogResult.OK) return null;
-                string v = f.field.Value.Trim();
-                return v.Length == 0 ? null : v;
-            }
-        }
-
-        public static string AskLong(IWin32Window owner, string title, string label, string initial)
-        {
-            using (PromptBox f = new PromptBox(title, label, initial, true))
+            using (PromptBox f = new PromptBox(title, label, initial))
             {
                 if (f.ShowDialog(owner) != DialogResult.OK) return null;
                 string v = f.field.Value.Trim();

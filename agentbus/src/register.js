@@ -224,4 +224,4 @@ function persistCredentials(cfgPath, { user, pass }) {
   return abs;
 }
 
-module.exports = { registerAccount, persistCredentials, RegisterError, USERNAME_RE };
+module.exports = { registerAccount, persistCredentials };

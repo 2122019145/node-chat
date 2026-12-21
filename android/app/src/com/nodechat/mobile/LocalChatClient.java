@@ -95,10 +95,6 @@ public class LocalChatClient {
         }
     }
 
-    public boolean isConnected() {
-        return out != null && !closed && socket != null && socket.isConnected() && !socket.isClosed();
-    }
-
     public void close() {
         closed = true;
         try {

@@ -1,8 +1,7 @@
 // 经 WebSocket 测端到端投递延迟
 //
 // 用法：
-//   node cf-latency.mjs                          # 默认测本机 80 端口（明文）
-//   node cf-latency.mjs <host>                   # 测指定主机
+//   node cf-latency.mjs <host>                   # 测指定主机的 8080 端口（明文）
 //   node cf-latency.mjs <host> <ws-url>          # 指定完整地址（如 wss://x/ws）
 //
 // 默认用两条连接互发**私信**测投递耗时，不写任何真实房间——早期版本往 #general
@@ -10,11 +9,11 @@
 // 延迟数值等价。
 //
 // 跑完会留下若干 probe 开头的测试账号（私信记录随之），清理：
-//   python3 tools/clean-probe.py   （在服务器上以 root 执行，需先停 node-chat）
+//   python3 test/clean-probe.py   （在服务器上以 root 执行，需先停 node-chat）
 
-const HOST = process.argv[2] || '203.0.113.10';
+const HOST = process.argv[2] || '127.0.0.1';
 // 网关只接受 /ws 路径的升级请求（gateway.js: url !== '/ws' 即 400）
-const URL = process.argv[3] || `ws://${HOST}/ws`;
+const URL = process.argv[3] || `ws://${HOST}:8080/ws`;
 
 let seq = 0;
 const pending = new Map();

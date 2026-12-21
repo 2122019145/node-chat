@@ -6,7 +6,7 @@ const { StringDecoder } = require('string_decoder');
 
 const P = require('./protocol');
 const SB = require('./secure');
-const { C2S, S2C, ERR } = P;
+const { C2S, S2C } = P;
 
 /**
  * 可编程客户端库。
@@ -35,7 +35,7 @@ class ChatClient extends EventEmitter {
     this.crypto = null;
     this.fingerprint = null;
     this._pins = null;
-    this.received = { messages: [], groups: [], systems: [], presences: [] };
+    this.received = { messages: [], groups: [], presences: [] };
 
     this.socket = null;
     this.parser = new P.LineParser();
@@ -45,7 +45,6 @@ class ChatClient extends EventEmitter {
     this._seq = 0;
     this._closed = false;
     this._heartbeat = null;
-    this.lastError = null;
 
     // 允许在连接建立前注册回调，避免登录瞬间到达的消息被漏掉
     if (options.handlers) {
@@ -57,7 +56,6 @@ class ChatClient extends EventEmitter {
 
   /** 安全地抛出 error 事件：没有监听器时不会导致进程崩溃 */
   _emitError(err) {
-    this.lastError = err;
     if (this.listenerCount('error') > 0) this.emit('error', err);
   }
 
@@ -273,7 +271,6 @@ class ChatClient extends EventEmitter {
         this.emit('incoming', data);
         return;
       case S2C.SYSTEM:
-        this.received.systems.push(data);
         this.emit('system', data);
         if (data && data.event === 'avatar') {
           this.emit('avatar', data);
@@ -440,4 +437,4 @@ function fileToDataUrl(filePath) {
   return `data:${mime};base64,${buf.toString('base64')}`;
 }
 
-module.exports = { ChatClient, connect, fileToDataUrl, ERR };
+module.exports = { ChatClient, connect, fileToDataUrl };

@@ -114,10 +114,6 @@ class Store {
     return crypto.timingSafeEqual(candidate, expected);
   }
 
-  listUsers() {
-    return [...this.users.keys()].sort();
-  }
-
   /** 设置用户头像（data URL） */
   setAvatar(username, dataUrl) {
     const user = this.users.get(username);
@@ -155,10 +151,6 @@ class Store {
       this._touch(this.roomsFile);
     }
     return room;
-  }
-
-  getRoom(name) {
-    return this.rooms.get(name) || null;
   }
 
   listRooms() {

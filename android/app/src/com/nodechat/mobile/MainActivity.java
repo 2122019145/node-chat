@@ -78,9 +78,7 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.KITKAT) {
-            WebView.setWebContentsDebuggingEnabled(true);
-        }
+        WebView.setWebContentsDebuggingEnabled(true);
         webView.addJavascriptInterface(new JsBridge(), "AndroidBridge");
         setContentView(webView);
         webView.loadUrl("file:///android_asset/index.html");
@@ -112,7 +110,6 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             Log.e(TAG, "内嵌服务端启动失败: " + e.getMessage());
         }
-        // 预置一个演示群
         pushServerInfo();
     }
 
@@ -188,51 +185,33 @@ public class MainActivity extends Activity {
             if (server == null || text == null || text.trim().isEmpty()) return;
             server.broadcast(text.trim(), "管理员");
         }
-
-        @JavascriptInterface
-        public boolean isConnected() {
-            return client != null && client.isConnected();
-        }
     }
 
     // ------------------------------------------------------------ 推送到 JS
-    private void pushFrame(final String rawJson) {
+    /** 统一的 JS 推送：payload 以 JSON.parse 包裹再交给页面回调 */
+    private void pushJson(final String callback, final String payload) {
         ui.post(new Runnable() {
             @Override
             public void run() {
                 if (webView == null) return;
                 // 用 JSON.parse 包裹，避免任何内容被当作 JS 代码执行
                 webView.evaluateJavascript(
-                        "window.__onFrame && window.__onFrame(JSON.parse(" + Protocol.jsStringLiteral(rawJson) + "));",
+                        "window." + callback + " && window." + callback + "(JSON.parse(" + Protocol.jsStringLiteral(payload) + "));",
                         null);
             }
         });
+    }
+
+    private void pushFrame(final String rawJson) {
+        pushJson("__onFrame", rawJson);
     }
 
     private void pushStatus(final boolean connected, final String error) {
-        ui.post(new Runnable() {
-            @Override
-            public void run() {
-                if (webView == null) return;
-                String payload = Json.stringify(kv("connected", connected, "error", error));
-                webView.evaluateJavascript(
-                        "window.__onStatus && window.__onStatus(JSON.parse(" + Protocol.jsStringLiteral(payload) + "));",
-                        null);
-            }
-        });
+        pushJson("__onStatus", Json.stringify(ChatServerCore.kv("connected", connected, "error", error)));
     }
 
     private void pushServerInfo() {
-        ui.post(new Runnable() {
-            @Override
-            public void run() {
-                if (webView == null) return;
-                String payload = Json.stringify(serverInfoMap());
-                webView.evaluateJavascript(
-                        "window.__onServerInfo && window.__onServerInfo(JSON.parse(" + Protocol.jsStringLiteral(payload) + "));",
-                        null);
-            }
-        });
+        pushJson("__onServerInfo", Json.stringify(serverInfoMap()));
     }
 
     private Map<String, Object> serverInfoMap() {
@@ -245,14 +224,6 @@ public class MainActivity extends Activity {
             map.put("online", server.onlineCount());
         } else {
             map.put("running", false);
-        }
-        return map;
-    }
-
-    private static Map<String, Object> kv(Object... pairs) {
-        Map<String, Object> map = Json.obj();
-        for (int i = 0; i + 1 < pairs.length; i += 2) {
-            map.put(String.valueOf(pairs[i]), pairs[i + 1]);
         }
         return map;
     }

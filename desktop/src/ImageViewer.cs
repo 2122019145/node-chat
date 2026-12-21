@@ -131,36 +131,7 @@ namespace NodeChat
 
         private void SaveAs()
         {
-            using (SaveFileDialog dlg = new SaveFileDialog())
-            {
-                dlg.Filter = "PNG 图片|*.png|JPEG 图片|*.jpg";
-                dlg.FileName = "node-chat-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".png";
-                if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                try
-                {
-                    if (dlg.FileName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase))
-                    {
-                        using (Bitmap bmp = new Bitmap(image.Width, image.Height))
-                        {
-                            using (Graphics g = Graphics.FromImage(bmp))
-                            {
-                                g.Clear(Color.White);
-                                g.DrawImage(image, 0, 0, image.Width, image.Height);
-                            }
-                            bmp.Save(dlg.FileName, System.Drawing.Imaging.ImageFormat.Jpeg);
-                        }
-                    }
-                    else
-                    {
-                        ImageTools.SaveDataUrl(dataUrl, dlg.FileName);
-                    }
-                    MessageBox.Show(this, "图片已保存", "完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(this, ex.Message, "保存失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                }
-            }
+            ImageSave.Save(this, dataUrl, image, true);
         }
     }
 }

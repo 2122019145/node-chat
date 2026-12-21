@@ -77,13 +77,11 @@ function formatIncoming(frame, asJson) {
   if (d.room) return `[群聊] ${d.room} | ${d.from}: ${d.text}`;
   if (d.event === 'user_joined') return `[系统] ${d.user} 上线`;
   if (d.event === 'user_left') return `[系统] ${d.user} 下线`;
-  if (d.online !== undefined) return `[在线状态] ${d.user} ${d.online ? '上线' : '下线'}`;
   return `[消息] ${JSON.stringify(d)}`;
 }
 
-function out(text, asJson) {
-  if (asJson) process.stdout.write(text + '\n');
-  else process.stdout.write(text + '\n');
+function out(text) {
+  process.stdout.write(text + '\n');
 }
 
 async function main() {
@@ -129,7 +127,7 @@ async function main() {
   // 把收到的消息统一打印（msg/group 之外的查询命令也会用到）
   const printer = (frame) => {
     if (asJson && opts['only-messages'] && frame.type !== 'msg' && frame.type !== 'group') return;
-    out(formatIncoming(frame, asJson), asJson);
+    out(formatIncoming(frame, asJson));
   };
   client.on('message', (d) => printer({ type: 'msg', data: d }));
   client.on('group', (d) => printer({ type: 'group', data: d }));
@@ -143,11 +141,10 @@ async function main() {
       out(
         asJson
           ? JSON.stringify({ ok: true, kind: 'avatar' })
-          : `✅ 头像已更新（${opts['set-avatar']}）`,
-        asJson
+          : `✅ 头像已更新（${opts['set-avatar']}）`
       );
     } catch (e) {
-      if (asJson) out(JSON.stringify({ ok: false, error: e.message }), asJson);
+      if (asJson) out(JSON.stringify({ ok: false, error: e.message }));
       else process.stderr.write(`❌ 头像设置失败: ${e.message}\n`);
       client.close();
       process.exit(1);
@@ -170,8 +167,7 @@ async function main() {
         out(
           asJson
             ? JSON.stringify({ ok: true, kind: 'msg', to, delivered: res.delivered !== false })
-            : `✅ 私聊已发送给 ${to}${res.delivered === false ? '（对方离线，已存入信箱）' : ''}`,
-          asJson
+            : `✅ 私聊已发送给 ${to}${res.delivered === false ? '（对方离线，已存入信箱）' : ''}`
         );
         return await exit(0);
       }
@@ -189,8 +185,7 @@ async function main() {
         out(
           asJson
             ? JSON.stringify({ ok: true, kind: 'group', room, id: res.message && res.message.id })
-            : `✅ 群消息已发送到「${room}」`,
-          asJson
+            : `✅ 群消息已发送到「${room}」`
         );
         return await exit(0);
       }
@@ -205,14 +200,13 @@ async function main() {
             if (!exists || !members.includes(username)) await client.joinRoom(opts.room);
           }
           await client.sendToRoom(opts.room, text, image);
-          out(asJson ? JSON.stringify({ ok: true, kind: 'group', room: opts.room }) : `✅ 群消息已发送到「${opts.room}」`, asJson);
+          out(asJson ? JSON.stringify({ ok: true, kind: 'group', room: opts.room }) : `✅ 群消息已发送到「${opts.room}」`);
         } else if (opts.to) {
           const res = await client.sendTo(opts.to, text, image);
           out(
             asJson
               ? JSON.stringify({ ok: true, kind: 'msg', to: opts.to, delivered: res.delivered !== false })
-              : `✅ 私聊已发送给 ${opts.to}`,
-            asJson
+              : `✅ 私聊已发送给 ${opts.to}`
           );
         } else {
           throw new Error('请用 --to 或 --room 指定接收方');
@@ -253,13 +247,13 @@ async function main() {
         if (!scope) throw new Error('请用 --room 或 --with 指定查询范围');
         const res = await client.history({ ...scope, limit });
         if (asJson) {
-          out(JSON.stringify({ scope: res.scope, room: res.room, with: res.with, messages: res.messages }), asJson);
+          out(JSON.stringify({ scope: res.scope, room: res.room, with: res.with, messages: res.messages }));
         } else {
-          if (!res.messages.length) out('（暂无历史消息）', asJson);
+          if (!res.messages.length) out('（暂无历史消息）');
           for (const m of res.messages) {
             const time = new Date(m.ts).toLocaleString('zh-CN');
             const body = m.room ? `[${m.room}] ${m.from}: ${m.text}` : `${m.from} → ${m.to}: ${m.text}`;
-            out(`${time}  ${body}`, asJson);
+            out(`${time}  ${body}`);
           }
         }
         return await exit(0);
@@ -267,9 +261,9 @@ async function main() {
 
       case 'rooms': {
         const res = await client.listRooms();
-        if (asJson) out(JSON.stringify(res.rooms), asJson);
-        else if (!res.rooms.length) out('（暂无群组）', asJson);
-        else for (const r of res.rooms) out(`• ${r.name}  成员 ${r.memberCount} 人`, asJson);
+        if (asJson) out(JSON.stringify(res.rooms));
+        else if (!res.rooms.length) out('（暂无群组）');
+        else for (const r of res.rooms) out(`• ${r.name}  成员 ${r.memberCount} 人`);
         return await exit(0);
       }
 
@@ -277,15 +271,15 @@ async function main() {
         const room = opts.room;
         if (!room) throw new Error('请用 --room 指定群名');
         const res = await client.listMembers(room);
-        if (asJson) out(JSON.stringify(res), asJson);
-        else out(res.members.length ? `「${room}」成员: ${res.members.join(', ')}` : `「${room}」暂无成员`, asJson);
+        if (asJson) out(JSON.stringify(res));
+        else out(res.members.length ? `「${room}」成员: ${res.members.join(', ')}` : `「${room}」暂无成员`);
         return await exit(0);
       }
 
       case 'who': {
         const res = await client.who();
-        if (asJson) out(JSON.stringify(res.users), asJson);
-        else out(`在线用户 (${res.users.length}): ${res.users.join(', ')}`, asJson);
+        if (asJson) out(JSON.stringify(res.users));
+        else out(`在线用户 (${res.users.length}): ${res.users.join(', ')}`);
         return await exit(0);
       }
 
@@ -293,7 +287,7 @@ async function main() {
         const room = opts.room;
         if (!room) throw new Error('请用 --room 指定群名');
         const res = await client.joinRoom(room);
-        out(asJson ? JSON.stringify(res) : `✅ 已加入群「${room}」${res.created ? '（新建）' : ''}`, asJson);
+        out(asJson ? JSON.stringify(res) : `✅ 已加入群「${room}」${res.created ? '（新建）' : ''}`);
         return await exit(0);
       }
 
@@ -301,7 +295,7 @@ async function main() {
         const room = opts.room;
         if (!room) throw new Error('请用 --room 指定群名');
         const res = await client.leaveRoom(room);
-        out(asJson ? JSON.stringify(res) : `✅ 已退出群「${room}」`, asJson);
+        out(asJson ? JSON.stringify(res) : `✅ 已退出群「${room}」`);
         return await exit(0);
       }
 

@@ -94,35 +94,6 @@ function fingerprint(pubRaw) {
   return digest.replace(/(.{8})/g, '$1').match(/.{1,8}/g).join(':');
 }
 
-// ---------------------------------------------------------------- 身份
-
-/**
- * 服务端长期身份（Ed25519）。
- * 首次启动生成并落到 dataDir/identity.json，之后一直复用——指纹变了就说明换了机器或密钥被删。
- */
-function loadOrCreateIdentity(dataDir) {
-  const file = path.join(dataDir, 'identity.json');
-  if (fs.existsSync(file)) {
-    try {
-      const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-      const privateKey = crypto.createPrivateKey(saved.privateKey);
-      const publicKey = crypto.createPublicKey(privateKey);
-      const pubRaw = rawPublicKey(publicKey);
-      return { file, privateKey, publicKey, pubRaw, fp: fingerprint(pubRaw), created: false };
-    } catch (e) {
-      throw err(`身份文件损坏（${file}）：${e.message}`, 'bad_identity');
-    }
-  }
-  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
-  const pubRaw = rawPublicKey(publicKey);
-  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
-  fs.mkdirSync(dataDir, { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ privateKey: pem, createdAt: Date.now() }, null, 2), {
-    mode: 0o600,
-  });
-  return { file, privateKey, publicKey, pubRaw, fp: fingerprint(pubRaw), created: true };
-}
-
 // ---------------------------------------------------------------- 信道
 
 /**
@@ -195,39 +166,7 @@ function deriveKeys(shared, cpub, spub) {
   return { c2s, s2c };
 }
 
-// ---------------------------------------------------------------- 两端
-
-/**
- * 服务端：处理 secure 帧，返回 {reply, channel}。
- * reply 必须**明文**发出，channel 在此之后生效。
- */
-function acceptHandshake(identity, data) {
-  const v = Number(data.v || SECURE_VERSION);
-  if (v !== SECURE_VERSION) throw err(`不支持的加密版本 ${v}`, 'bad_version');
-  const cpub = unb64(data.cpub || '');
-  if (cpub.length !== KEY_LEN) throw err('客户端公钥长度不对', 'bad_pubkey');
-  const clientPub = importRawPublicKey(cpub, X25519_SPKI_PREFIX, '客户端');
-
-  const eph = newX25519();
-  const spub = rawPublicKey(eph.publicKey);
-  const transcript = Buffer.concat([TRANSCRIPT_PREFIX, cpub, spub]);
-  const sig = crypto.sign(null, transcript, identity.privateKey);
-
-  const shared = crypto.diffieHellman({ privateKey: eph.privateKey, publicKey: clientPub });
-  const { c2s, s2c } = deriveKeys(shared, cpub, spub);
-
-  return {
-    reply: {
-      v: SECURE_VERSION,
-      spub: b64(spub),
-      idpub: b64(identity.pubRaw),
-      sig: b64(sig),
-      fp: identity.fp,
-    },
-    // 服务端收 c2s、发 s2c；方向位由「谁发起」决定，这里 dir=1
-    channel: new Channel(s2c, c2s, 1),
-  };
-}
+// ---------------------------------------------------------------- 客户端
 
 /**
  * 客户端：处理 secure_ok，返回 channel。
@@ -309,14 +248,9 @@ class PinStore {
 
 module.exports = {
   SECURE_VERSION,
-  Channel,
   PinStore,
-  acceptHandshake,
   finishHandshake,
-  fingerprint,
-  loadOrCreateIdentity,
   newX25519,
   rawPublicKey,
   b64,
-  unb64,
 };

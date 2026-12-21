@@ -69,11 +69,11 @@ function mergeMentions(ats, text) {
 }
 
 /** 从 words 里剥出 --at 的值，剩下的拼成正文 */
-function parseTextArgs(words, opts) {
+function parseTextArgs(words) {
   const ats = [];
   const rest = [];
   for (let i = 0; i < words.length; i++) {
-    if (opts.includes(words[i]) && words[i] === '--at') {
+    if (words[i] === '--at') {
       ats.push(...splitAt(words[++i]));
       continue;
     }
@@ -128,7 +128,7 @@ async function main() {
     }
 
     if (cmd === 'reply') {
-      const parsed = parseTextArgs(rest.slice(2), ['--at']);
+      const parsed = parseTextArgs(rest.slice(2));
       const id = rest[1];
       const text = parsed.text;
       if (!id || !text) return fail('用法：reply <id> <文本> [--at 成员1,成员2]');

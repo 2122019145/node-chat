@@ -169,12 +169,6 @@ try {
 }
 
 // ping -> pong
-const pong = new Promise((res) => {
-  a.ws.addEventListener('message', function h(ev) {
-    if (typeof ev.data === 'string') return;
-  });
-  setTimeout(res, 300);
-});
 a.raw(JSON.stringify({ type: 'ping', data: {} }));
 const gotPong = await a.waitFor((m) => m.type === 'pong', 3000).catch(() => null);
 gotPong ? ok('ping/pong 透传正常') : bad('未收到 pong');

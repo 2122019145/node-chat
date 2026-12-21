@@ -16,14 +16,12 @@
     ws: null,
     authed: false,
     user: null,
-    avatar: null,
     serverName: 'Node Chat',
     rooms: [],
     members: [],
     online: [],
     avatars: {},
     conv: null, // { kind: 'room' | 'dm', id }
-    msgs: [],
     msgIds: new Set(),
     contacts: loadContacts(),
     unread: {},
@@ -410,10 +408,7 @@
       state.avatars[d.user] = d.avatar;
       renderMembers();
       renderSidebar();
-      if (d.user === state.user) {
-        state.avatar = d.avatar;
-        paintAvatar($('#meAvatar'), state.user);
-      }
+      if (d.user === state.user) paintAvatar($('#meAvatar'), state.user);
       return;
     }
     if (d.event === 'member_joined' || d.event === 'member_left') {
@@ -451,7 +446,6 @@
     try {
       const data = await request('auth', { username, password }, 12000);
       state.user = data.user;
-      state.avatar = data.avatar || null;
       state.serverName = data.server || 'Node Chat';
       state.rooms = data.rooms || [];
       state.authed = true;
@@ -507,7 +501,6 @@
   async function openConv(kind, id, silent) {
     state.conv = { kind, id };
     saveLastConv();
-    state.msgs = [];
     state.msgIds = new Set();
     state.lastDay = '';
     state.lastRow = null;
@@ -541,7 +534,7 @@
       } else {
         const h = await request('history', { to: id, limit: 60 });
         renderHistory(h.messages || []);
-        refreshMembersStateForDm();
+        renderMembers();
       }
     } catch (e) {
       if (!silent) toast(e.message || '加载失败');
@@ -564,7 +557,6 @@
   }
 
   function renderHistory(list) {
-    state.msgs = [];
     state.msgIds = new Set();
     state.lastDay = '';
     state.lastRow = null;
@@ -593,7 +585,6 @@
 
     if (grouped && prev.timeEl) prev.timeEl.remove();
     state.msgIds.add(m.id);
-    state.msgs.push(m);
 
     const box = $('#messages');
     const placeholder = box.querySelector('.empty');
@@ -809,7 +800,6 @@
     for (const r of state.rooms) {
       roomsUl.appendChild(convNode('room', r.name, {
         meta: `${r.memberCount || 0} 人`,
-        icon: '#',
       }));
     }
     if (!state.rooms.length) {
@@ -837,8 +827,6 @@
       const online = state.online.includes(name);
       dmUl.appendChild(convNode('dm', name, {
         meta: online ? '在线' : '不在线',
-        online,
-        round: true,
       }));
     }
     if (!list.length) {
@@ -874,7 +862,7 @@
     body.className = 'conv-body';
     const name = document.createElement('div');
     name.className = 'conv-name';
-    name.textContent = kind === 'room' ? id : id;
+    name.textContent = id;
     const meta = document.createElement('div');
     meta.className = 'conv-meta';
     meta.textContent = opt.meta || '';
@@ -908,7 +896,6 @@
       li.appendChild(badge);
     }
     badge.textContent = n > 99 ? '99+' : String(n);
-    if (!n) badge.remove();
   }
 
   // ================================================================ 成员栏
@@ -986,10 +973,6 @@
       li.textContent = kind === 'dm' ? '还没有人在线' : '空';
       ul.appendChild(li);
     }
-  }
-
-  function refreshMembersStateForDm() {
-    renderMembers();
   }
 
   async function refreshMembers(room) {
@@ -1160,7 +1143,7 @@
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json || json.ok === false) {
-        throw new Error((json && json.message) || ('上传失败（第 ' + (i + 1) + '/' + total + ' 块）'));
+        throw new Error((json && (json.error || json.message)) || ('上传失败（第 ' + (i + 1) + '/' + total + ' 块）'));
       }
       if (json.url) finalUrl = json.url; // 最后一块返回完成 URL
     }
@@ -1197,7 +1180,6 @@
       const dataUrl = await compress(file, 160, 0.8, MAX_AVATAR_CHARS);
       const d = await request('profile', { action: 'set', avatar: dataUrl });
       const av = d.avatar || dataUrl;
-      state.avatar = av;
       state.avatars[state.user] = av;
       paintAvatar($('#meAvatar'), state.user);
       renderMembers();

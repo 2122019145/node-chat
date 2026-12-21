@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Text;
-using System.Threading;
 
 namespace NodeChat
 {
@@ -27,7 +27,7 @@ namespace NodeChat
             public string Room;
             public string To;
             public string File;
-            public int GatewayPort = FileUpload.DefaultGatewayPort;
+            public int GatewayPort = Protocol.GATEWAY_PORT;
             public readonly List<string> At = new List<string>();
             public bool NoJoin;
             public readonly List<string> Positional = new List<string>();
@@ -133,7 +133,22 @@ namespace NodeChat
             if (!string.IsNullOrEmpty(_o.File))
             {
                 // 文件本体走网关 HTTP 上传，消息里只带 {url,name,size,mime} 引用
-                data["file"] = FileUpload.Upload(_o.Host, _o.GatewayPort, _o.File, Math.Max(_o.TimeoutMs, 60000));
+                try
+                {
+                    data["file"] = FileUpload.Upload(_o.Host, _o.GatewayPort, _o.File, Math.Max(_o.TimeoutMs, 60000));
+                }
+                catch (FileNotFoundException ex)
+                {
+                    throw new ChatException("file_not_found", ex.Message);
+                }
+                catch (ArgumentException ex)
+                {
+                    throw new UsageException("--file 需要文件路径（" + ex.Message + "）");
+                }
+                catch (InvalidOperationException ex)
+                {
+                    throw new ChatException("upload_failed", ex.Message);
+                }
             }
 
             List<string> mentions = MentionsOf(text);
@@ -311,13 +326,15 @@ namespace NodeChat
                 outObj["pong"] = true;
                 outObj["latencyMs"] = ms;
                 outObj["user"] = client.Me;
-                outObj["server"] = Json.S(auth, "server");
+                string server = Json.S(auth, "server");
+                outObj["server"] = server.Length > 0 ? server : "?";
                 outObj["rooms"] = (Json.List(Get(auth, "rooms")) ?? new List<object>()).Count;
                 Emit(outObj);
                 return 0;
             }
+            string serverText = Json.S(auth, "server");
             Console.WriteLine("✅ pong " + ms + "ms · 已登录为 " + client.Me +
-                              " · 服务端 " + (Json.S(auth, "server") ?? "?"));
+                              " · 服务端 " + (serverText.Length > 0 ? serverText : "?"));
             return 0;
         }
 
@@ -377,7 +394,7 @@ namespace NodeChat
                 Dictionary<string, object> outObj = Ok();
                 outObj["user"] = user;
                 outObj["hasAvatar"] = !string.IsNullOrEmpty(avatar);
-                outObj["avatarLength"] = avatar == null ? 0 : avatar.Length;
+                outObj["avatarLength"] = avatar.Length;
                 Emit(outObj);
                 return 0;
             }
@@ -392,7 +409,19 @@ namespace NodeChat
             string path = rest.Count > 0 ? rest[0] : null;
             if (string.IsNullOrEmpty(path)) throw new UsageException("用法: set-avatar <图片路径>");
 
-            string dataUrl = ImageTools.ToDataUrl(path, Protocol.MAX_AVATAR_LEN, 160);
+            string dataUrl;
+            try
+            {
+                dataUrl = ImageTools.ToDataUrl(path, Protocol.MAX_AVATAR_LEN, 160);
+            }
+            catch (FileNotFoundException ex)
+            {
+                throw new UsageException(ex.Message);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new ChatException("image_too_large", ex.Message);
+            }
             Dictionary<string, object> res = client.Request(Protocol.PROFILE,
                 Protocol.Data("action", "set", "avatar", dataUrl), _o.TimeoutMs);
 
@@ -534,9 +563,10 @@ namespace NodeChat
         {
             Dictionary<string, object> f = Json.Obj(Get(m, "file"));
             if (f == null) return "[文件]";
-            string name = Json.S(f, "name") ?? "文件";
+            string name = Json.S(f, "name");
+            if (name.Length == 0) name = "文件";
             long size = Json.N(f, "size");
-            string url = Json.S(f, "url") ?? "";
+            string url = Json.S(f, "url");
             string sizeText = size > 0 ? (" " + (size / 1024.0).ToString("0.#") + "KB") : "";
             return "[文件] " + name + sizeText + (url.Length > 0 ? " " + url : "");
         }
@@ -577,7 +607,7 @@ namespace NodeChat
   --json                 输出单行 JSON（便于脚本/agent 解析）
   --timeout <毫秒>       单次请求超时（默认 10000）
   --file <文件>          随消息发送任意文件（走网关 HTTP 上传，大小/格式不限）
-  --gateway-port <端口>  网关 HTTP 端口（默认 " + FileUpload.DefaultGatewayPort + @"，需和服务端在同一台机器）
+  --gateway-port <端口>  网关 HTTP 端口（默认 " + Protocol.GATEWAY_PORT + @"，需和服务端在同一台机器）
   --at <成员>            @ 成员，逗号分隔可写多个（文本里的 @xxx 也会自动识别）
   --no-join              发群消息时不自动加入
   --version / --help

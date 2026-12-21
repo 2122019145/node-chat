@@ -21,4 +21,12 @@
     <Reference Include="System.Drawing" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- 与 desktop 共用的源码（同一仓库内直接链接，不另建工程） -->
+    <Compile Include="..\shared\Json.cs" Link="Shared\Json.cs" />
+    <Compile Include="..\shared\Protocol.cs" Link="Shared\Protocol.cs" />
+    <Compile Include="..\shared\FileUpload.cs" Link="Shared\FileUpload.cs" />
+    <Compile Include="..\shared\ImageTools.cs" Link="Shared\ImageTools.cs" />
+  </ItemGroup>
+
 </Project>

@@ -219,10 +219,11 @@ class Daemon {
     };
 
     this.conn.on('message', (msg, type) => this._ingest(msg, type));
+    this.conn.on('socketError', (e) => this.log('连接错误：' + e.message));
+    this.conn.on('protocolError', (e) => this.log('协议错误：' + e.message));
     this.conn.on('secure', (info) => {
       this.log('加密已启用 · 服务端指纹 ' + info.fp + (info.pinned ? '（与记录一致）' : '（首次信任，已记住）'));
     });
-    this.conn.on('pinWarning', (e) => this.log('【警告】' + e.message));
     this.conn.on('notice', (d) => {
       if (d && d.event) this.log('系统事件 · ' + d.event + (d.user ? ' · ' + d.user : ''));
     });
@@ -233,7 +234,6 @@ class Daemon {
 
     this.conn
       .connect()
-      .then(() => this.connected = true)
       .then(() => this._afterReady())
       .catch((err) => {
         scheduleReconnect('连不上：' + err.message);
@@ -288,6 +288,7 @@ class Daemon {
     if (msg.from === this.cfg.user) return false;
 
     const wake = this._isWake(msg, kind);
+    const file = msg.file && typeof msg.file === 'object' ? msg.file : undefined;
     const entry = {
       id: msg.id,
       kind: kind === 'msg' ? 'dm' : 'group',
@@ -297,6 +298,8 @@ class Daemon {
       text: msg.text || '',
       hasImage: !!msg.image,
       image: msg.image && msg.image.length < 200000 ? msg.image : undefined,
+      hasFile: !!file,
+      file: file,
       offline: !!msg.offline,
       ts: msg.ts || Date.now(),
       wake: wake,
@@ -339,7 +342,6 @@ class Daemon {
     this.store.markDelivered(ids);
     const backlog = this.store.backlog(this.store.state.backlogSeenTs, 5);
     this.store.state.backlogSeenTs = Date.now();
-    this.store.state.lastWakeAt = Date.now();
     this.store.saveState();
     sendJson(res, 200, {
       ok: true,
@@ -365,8 +367,6 @@ class Daemon {
   _route(req, res) {
     const url = new URL(req.url, 'http://127.0.0.1');
     const p = url.pathname;
-
-    if (p === '/health') return sendJson(res, 200, { ok: true, up: Date.now() - this.startedAt });
 
     if (req.headers['x-agentbus-token'] !== this._token) {
       return sendJson(res, 401, { ok: false, error: 'token 无效' });
@@ -561,4 +561,4 @@ if (require.main === module) {
   daemon.start();
 }
 
-module.exports = { Daemon, loadConfig, mentions };
+module.exports = { loadConfig };

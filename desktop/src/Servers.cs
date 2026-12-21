@@ -19,11 +19,6 @@ namespace NodeChat
             get { return Host + ":" + Port.ToString(CultureInfo.InvariantCulture); }
         }
 
-        public bool IsLocal
-        {
-            get { return Host == "127.0.0.1" || Host == "localhost" || Host == "::1"; }
-        }
-
         public string Display
         {
             get
@@ -144,15 +139,6 @@ namespace NodeChat
                 if (string.Equals(Entries[i].Key, key, StringComparison.OrdinalIgnoreCase)) Entries.RemoveAt(i);
             }
             Save();
-        }
-
-        public ServerEntry Find(string key)
-        {
-            foreach (ServerEntry e in Entries)
-            {
-                if (string.Equals(e.Key, key, StringComparison.OrdinalIgnoreCase)) return e;
-            }
-            return null;
         }
     }
 

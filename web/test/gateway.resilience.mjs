@@ -39,10 +39,8 @@ function alive(p) {
 }
 async function healthz(port, tls) {
   try {
-    const r = await fetch(`${tls ? 'https' : 'http'}://127.0.0.1:${port}/healthz`, {
-      // 自签证书只用于测试
-      ...(tls ? { dispatcher: undefined } : {}),
-    });
+    // 自签证书只用于测试
+    const r = await fetch(`${tls ? 'https' : 'http'}://127.0.0.1:${port}/healthz`);
     return r.ok ? await r.json() : null;
   } catch (_) {
     return null;
@@ -81,7 +79,6 @@ console.log('网关健壮性回归');
 const plainPort = 19071;
 const plain = startGateway(['--port', String(plainPort), '--upstream', `127.0.0.1:${UP}`]);
 await sleep(700);
-plainPort;
 
 // 1a 路径不对触发 400 分支，然后 RST
 await abruptClient(plainPort, '/nope', '127.0.0.1');

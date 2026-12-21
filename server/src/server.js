@@ -23,7 +23,6 @@ class Session {
     // 跨分块保留 UTF-8 状态，避免中文在分块边界被截断成乱码
     this.decoder = new StringDecoder('utf8');
     this.user = null; // 认证后的用户名
-    this.rooms = new Set(); // 已加入的群
     this.alive = true;
     this.lastActive = Date.now();
     this.rate = { count: 0, windowStart: Date.now() };
@@ -383,9 +382,11 @@ class ChatServer {
     }
   }
 
-  // ---------------------------------------------------------------- 私聊
-  _handlePrivateMessage(session, data, id) {
-    const to = data.to;
+  /**
+   * 提取并校验私聊/群聊共用的消息字段。
+   * 校验失败时已经通过 _error 回了错误帧，返回 null。
+   */
+  _parseMessagePayload(session, data, id) {
     const text = typeof data.text === 'string' ? data.text : '';
     const image = data.image === undefined || data.image === null ? null : data.image;
     const video = data.video === undefined || data.video === null ? null : data.video;
@@ -395,43 +396,60 @@ class ChatServer {
       ? (typeof data.fileUrl === 'string' ? { url: data.fileUrl, name: data.fileName || 'file', size: 0 } : null)
       : data.file;
     const mentions = Array.isArray(data.mentions) ? data.mentions : null;
+    if (!P.isValidText(text) && !image && !video && !videoUrl && !file) {
+      this._error(session, ERR.BAD_REQUEST, `消息内容长度需在 1~${LIMITS.MAX_TEXT} 之间`, id);
+      return null;
+    }
+    if (image && !P.isValidImageDataUrl(image) && !P.isValidGifDataUrl(image)) {
+      this._error(session, ERR.BAD_REQUEST, '图片格式非法或超过大小限制', id);
+      return null;
+    }
+    if (video && !P.isValidVideoDataUrl(video)) {
+      this._error(session, ERR.BAD_REQUEST, '视频格式非法或超过大小限制', id);
+      return null;
+    }
+    if (videoUrl && !P.isValidVideoUrl(videoUrl)) {
+      this._error(session, ERR.BAD_REQUEST, '视频地址非法或超过大小限制', id);
+      return null;
+    }
+    if (file && !P.isValidFileAttachment(file)) {
+      this._error(session, ERR.BAD_REQUEST, '文件引用格式非法', id);
+      return null;
+    }
+    if (mentions && !P.isValidMentions(mentions)) {
+      this._error(session, ERR.BAD_REQUEST, '@成员列表非法', id);
+      return null;
+    }
+    return { text, image, video, videoUrl, file, mentions };
+  }
+
+  /** 按既有字段顺序组装消息并附加可选媒体 */
+  _buildMessage(head, p) {
+    const message = { ...head, text: p.text, ts: P.nowMs() };
+    if (p.image) message.image = p.image;
+    if (p.video) message.video = p.video;
+    if (p.videoUrl) message.videoUrl = p.videoUrl;
+    if (p.file) message.file = p.file;
+    if (p.mentions) message.mentions = p.mentions;
+    return message;
+  }
+
+  // ---------------------------------------------------------------- 私聊
+  _handlePrivateMessage(session, data, id) {
+    const to = data.to;
     if (!P.isValidUsername(to)) {
       return this._error(session, ERR.BAD_REQUEST, '收件人用户名非法', id);
     }
-    if (!P.isValidText(text) && !image && !video && !videoUrl && !file) {
-      return this._error(session, ERR.BAD_REQUEST, `消息内容长度需在 1~${LIMITS.MAX_TEXT} 之间`, id);
-    }
-    if (image && !P.isValidImageDataUrl(image) && !P.isValidGifDataUrl(image)) {
-      return this._error(session, ERR.BAD_REQUEST, '图片格式非法或超过大小限制', id);
-    }
-    if (video && !P.isValidVideoDataUrl(video)) {
-      return this._error(session, ERR.BAD_REQUEST, '视频格式非法或超过大小限制', id);
-    }
-    if (videoUrl && !P.isValidVideoUrl(videoUrl)) {
-      return this._error(session, ERR.BAD_REQUEST, '视频地址非法或超过大小限制', id);
-    }
-    if (file && !P.isValidFileAttachment(file)) {
-      return this._error(session, ERR.BAD_REQUEST, '文件引用格式非法', id);
-    }
-    if (mentions && !P.isValidMentions(mentions)) {
-      return this._error(session, ERR.BAD_REQUEST, '@成员列表非法', id);
-    }
+    const payload = this._parseMessagePayload(session, data, id);
+    if (!payload) return;
     if (to === session.user) {
       return this._error(session, ERR.BAD_REQUEST, '不能给自己发私聊', id);
     }
 
-    const message = {
-      id: `m${P.nowMs()}_${Math.floor(Math.random() * 1e6)}`,
-      from: session.user,
-      to,
-      text,
-      ts: P.nowMs(),
-    };
-    if (image) message.image = image;
-    if (video) message.video = video;
-    if (videoUrl) message.videoUrl = videoUrl;
-    if (file) message.file = file;
-    if (mentions) message.mentions = mentions;
+    const message = this._buildMessage(
+      { id: `m${P.nowMs()}_${Math.floor(Math.random() * 1e6)}`, from: session.user, to },
+      payload
+    );
     this.store.appendDm(session.user, to, message);
 
     const target = this.sessions.get(to);
@@ -452,51 +470,19 @@ class ChatServer {
   // ---------------------------------------------------------------- 群聊
   _handleGroupMessage(session, data, id) {
     const room = data.room;
-    const text = typeof data.text === 'string' ? data.text : '';
-    const image = data.image === undefined || data.image === null ? null : data.image;
-    const video = data.video === undefined || data.video === null ? null : data.video;
-    const videoUrl = data.videoUrl === undefined || data.videoUrl === null ? null : data.videoUrl;
-    const file = data.file === undefined || data.file === null
-      ? (typeof data.fileUrl === 'string' ? { url: data.fileUrl, name: data.fileName || 'file', size: 0 } : null)
-      : data.file;
-    const mentions = Array.isArray(data.mentions) ? data.mentions : null;
     if (!P.isValidRoomName(room)) {
       return this._error(session, ERR.BAD_REQUEST, '群名称非法', id);
     }
-    if (!P.isValidText(text) && !image && !video && !videoUrl && !file) {
-      return this._error(session, ERR.BAD_REQUEST, `消息内容长度需在 1~${LIMITS.MAX_TEXT} 之间`, id);
-    }
-    if (image && !P.isValidImageDataUrl(image) && !P.isValidGifDataUrl(image)) {
-      return this._error(session, ERR.BAD_REQUEST, '图片格式非法或超过大小限制', id);
-    }
-    if (video && !P.isValidVideoDataUrl(video)) {
-      return this._error(session, ERR.BAD_REQUEST, '视频格式非法或超过大小限制', id);
-    }
-    if (videoUrl && !P.isValidVideoUrl(videoUrl)) {
-      return this._error(session, ERR.BAD_REQUEST, '视频地址非法或超过大小限制', id);
-    }
-    if (file && !P.isValidFileAttachment(file)) {
-      return this._error(session, ERR.BAD_REQUEST, '文件引用格式非法', id);
-    }
-    if (mentions && !P.isValidMentions(mentions)) {
-      return this._error(session, ERR.BAD_REQUEST, '@成员列表非法', id);
-    }
+    const payload = this._parseMessagePayload(session, data, id);
+    if (!payload) return;
     if (!this.store.isMember(room, session.user)) {
       return this._error(session, ERR.NOT_IN_ROOM, `你还不是群「${room}」的成员，请先 join`, id);
     }
 
-    const message = {
-      id: `g${P.nowMs()}_${Math.floor(Math.random() * 1e6)}`,
-      room,
-      from: session.user,
-      text,
-      ts: P.nowMs(),
-    };
-    if (image) message.image = image;
-    if (video) message.video = video;
-    if (videoUrl) message.videoUrl = videoUrl;
-    if (file) message.file = file;
-    if (mentions) message.mentions = mentions;
+    const message = this._buildMessage(
+      { id: `g${P.nowMs()}_${Math.floor(Math.random() * 1e6)}`, room, from: session.user },
+      payload
+    );
     this.store.appendRoomMessage(room, message);
 
     // 广播给群内所有在线成员
@@ -515,7 +501,6 @@ class ChatServer {
     }
     const existed = this.store.hasRoom(room);
     this.store.joinRoom(room, session.user);
-    session.rooms.add(room);
     const created = !existed;
     this._send(
       session,
@@ -535,7 +520,6 @@ class ChatServer {
       return this._error(session, ERR.BAD_REQUEST, '群名称非法', id);
     }
     const ok = this.store.leaveRoom(room, session.user);
-    session.rooms.delete(room);
     this._send(session, P.frame(S2C.LEAVE_OK, { room, ok }, id));
     for (const member of this.store.listMembers(room)) {
       const s = this.sessions.get(member);
@@ -661,7 +645,7 @@ async function createChatServer(options = {}) {
   return server;
 }
 
-module.exports = { ChatServer, createChatServer, Session, SYSTEM_USER };
+module.exports = { ChatServer, createChatServer };
 
 // ------------------------------------------------------------------ CLI 入口
 if (require.main === module) {

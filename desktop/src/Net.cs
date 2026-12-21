@@ -13,7 +13,7 @@ namespace NodeChat
     /// 登录阶段由 ConnectAuth 自己消费队列，登录之后由界面定时器消费，
     /// 保证任何时刻只有一个消费者，不需要跨线程操作控件。
     /// </summary>
-    internal sealed class ChatClient : IDisposable
+    internal sealed class ChatClient
     {
         private TcpClient tcp;
         private StreamReader reader;
@@ -23,9 +23,6 @@ namespace NodeChat
 
         public readonly ConcurrentQueue<string> Incoming = new ConcurrentQueue<string>();
         public volatile bool Alive;
-        public string Host = "";
-        public int Port;
-        public string User = "";
 
         public const string ClosedSentinel = "\u0001";
 
@@ -52,8 +49,6 @@ namespace NodeChat
             writer.NewLine = "\n";
             writer.AutoFlush = true;
 
-            Host = host;
-            Port = port;
             Alive = true;
 
             readThread = new Thread(ReadLoop);
@@ -103,7 +98,6 @@ namespace NodeChat
         {
             ChatClient c = new ChatClient();
             c.Open(host, port, timeoutMs);
-            c.User = user;
             c.Send(Protocol.AUTH, Protocol.Data("username", user, "password", password));
 
             List<string> keep = new List<string>();
@@ -146,13 +140,11 @@ namespace NodeChat
         public void Close()
         {
             Alive = false;
-            try { if (writer != null) writer.Write("{\"type\":\"quit\",\"data\":{}}\n"); } catch { }
+            try { if (writer != null) writer.Write(Protocol.Frame(Protocol.QUIT, null, null) + "\n"); } catch { }
             try { if (writer != null) writer.Flush(); } catch { }
             try { if (tcp != null) tcp.Client.Shutdown(SocketShutdown.Both); } catch { }
             try { if (tcp != null) tcp.Close(); } catch { }
             lock (gate) { writer = null; reader = null; tcp = null; }
         }
-
-        public void Dispose() { Close(); }
     }
 }

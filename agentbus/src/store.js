@@ -19,7 +19,7 @@ class Store {
     this.statePath = path.join(dir, 'state.json');
     this.entries = new Map(); // id -> entry
     this.order = []; // 按写入顺序的 id
-    this.state = { cursorTs: 0, backlogSeenTs: 0, lastWakeAt: 0 };
+    this.state = { cursorTs: 0, backlogSeenTs: 0 };
   }
 
   load() {
@@ -58,15 +58,7 @@ class Store {
 
   /** 返回 true 表示是新记录，false 表示重复（调用方据此跳过） */
   add(entry) {
-    if (this.entries.has(entry.id)) {
-      // 已存在：允许补全缺失字段（例如先落盘后补 status），但不覆盖既有状态
-      const old = this.entries.get(entry.id);
-      if (!old.status && entry.status) {
-        old.status = entry.status;
-        this._append(old);
-      }
-      return false;
-    }
+    if (this.entries.has(entry.id)) return false;
     this.entries.set(entry.id, entry);
     this.order.push(entry.id);
     this._append(entry);
@@ -144,19 +136,14 @@ class Store {
         from: e.from,
         where: e.room || e.to,
         text: short(e.text, 80),
+        hasFile: !!e.file,
+        file: e.file || undefined,
       })),
     };
   }
 
   saveState() {
     fs.writeFileSync(this.statePath, JSON.stringify(this.state, null, 2));
-  }
-
-  bumpCursor(ts) {
-    if (ts > this.state.cursorTs) {
-      this.state.cursorTs = ts;
-      this.saveState();
-    }
   }
 }
 

@@ -21,7 +21,7 @@ const { createChatServer } = require('../src/server');
 const { connect } = require('../src/client-lib');
 const P = require('../src/protocol');
 
-const { C2S, S2C } = P;
+const { C2S } = P;
 
 function tmpDir(name) {
   return fs.mkdtempSync(path.join(os.tmpdir(), `nc-${name}-`));

@@ -50,16 +50,11 @@ public final class Protocol {
     // 错误码
     public static final String ERR_UNAUTHORIZED = "unauthorized";
     public static final String ERR_BAD_REQUEST = "bad_request";
-    public static final String ERR_NOT_FOUND = "not_found";
     public static final String ERR_NOT_IN_ROOM = "not_in_room";
-    public static final String ERR_RATE_LIMIT = "rate_limit";
-    public static final String ERR_INTERNAL = "internal";
 
     // 限制
     public static final int MAX_LINE = 1024 * 1024; // 单帧最大长度（图片以 data URL 内联）
     public static final int MAX_TEXT = 4000;
-    public static final int MAX_ROOM_NAME = 32;
-    public static final int MAX_USERNAME = 24;
     public static final int MAX_HISTORY = 200;
     public static final int HISTORY_KEEP = 500;
     public static final int MAX_IMAGE_LEN = 600 * 1000;   // 单张图片（data URL）最大长度
@@ -103,10 +98,6 @@ public final class Protocol {
         envelope.put("data", data == null ? Json.obj() : data);
         if (id != null && !id.isEmpty()) envelope.put("id", id);
         return Json.stringify(envelope);
-    }
-
-    public static String frame(String type, Map<String, Object> data) {
-        return frame(type, data, null);
     }
 
     /** 把 JSON 文本转义成合法的 JS 字符串字面量（用于 evaluateJavascript 注入） */

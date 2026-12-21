@@ -514,9 +514,7 @@ function encodeFrame(opcode, payload) {
 
 const CLOSE = {
   normal: 1000,
-  goingAway: 1001,
   protocolError: 1002,
-  tooLarge: 1009,
   internal: 1011,
 };
 
@@ -531,7 +529,7 @@ function closeFrame(code, reason) {
 // ------------------------------------------------------------------ 一条桥接
 let seq = 0;
 
-function bridge(socket, head, cfg, req) {
+function bridge(socket, cfg, req) {
   const id = ++seq;
   const clientIp = (req.headers['x-forwarded-for'] || socket.remoteAddress || '').split(',')[0].trim();
   const tag = `[ws#${id} ${clientIp}]`;
@@ -749,7 +747,15 @@ function main() {
     server = http.createServer(handler);
   }
 
-  server.on('upgrade', (req, socket, head) => {
+  const trackClient = (socket, req) => {
+    clients.open += 1;
+    socket.once('close', () => {
+      clients.open -= 1;
+    });
+    bridge(socket, cfg, req);
+  };
+
+  server.on('upgrade', (req, socket) => {
     const url = req.url.split('?')[0];
     const key = req.headers['sec-websocket-key'];
     if (url !== '/ws' || !key || req.headers.upgrade?.toLowerCase() !== 'websocket') {
@@ -760,11 +766,7 @@ function main() {
       socket.destroy();
       return;
     }
-    clients.open += 1;
-    socket.once('close', () => {
-      clients.open -= 1;
-    });
-    bridge(socket, head, cfg, req);
+    trackClient(socket, req);
   });
 
   server.listen(cfg.port, cfg.host, () => {
@@ -802,7 +804,7 @@ function main() {
       }
       handler(req, res);
     });
-    redirector.on('upgrade', (req, socket, head) => {
+    redirector.on('upgrade', (req, socket) => {
       // 同上：任何只写不读的 socket 都要挂 error，否则对端 RST 会打穿进程
       socket.on('error', () => {});
       if (wantRedirect(req)) {
@@ -812,11 +814,7 @@ function main() {
         );
         return;
       }
-      clients.open += 1;
-      socket.once('close', () => {
-        clients.open -= 1;
-      });
-      bridge(socket, head, cfg, req);
+      trackClient(socket, req);
     });
     redirector.listen(cfg.redirectPort, cfg.host, () => {
       process.stdout.write(
@@ -839,4 +837,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { FrameParser, encodeFrame, parseArgs };
+module.exports = { FrameParser };
