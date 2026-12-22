@@ -1,6 +1,6 @@
 {
   "name": "node-chat",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "description": "零依赖的 Node.js 即时消息系统：服务端 + 客户端 + 可脚本化的命令行接口（私聊 / 群聊 / 离线消息 / 历史记录）",
   "main": "src/client-lib.js",
   "bin": {

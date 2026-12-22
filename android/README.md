@@ -83,7 +83,7 @@ app/src/.../LocalChatClient  TCP 客户端（写帧 / 按行读）
 app/src/.../ChatServerCore   内置服务端（房间、私聊、离线信箱、持久化）
 app/src/.../Json.java        零依赖 JSON 编解码
 app/src/.../Protocol.java    协议常量与校验
-app/AndroidManifest.xml      1.1.0 / versionCode 3
+app/AndroidManifest.xml      1.1.1 / versionCode 5
 test/                      核心自测、Node⇄Java 协议互操作、APK 静态校验
 ```
 

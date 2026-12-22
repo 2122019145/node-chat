@@ -67,8 +67,8 @@ ZIPALIGN="$BUILD_TOOLS/zipalign.exe"
 D8_JAR="$BUILD_TOOLS/lib/d8.jar"
 APKSIGNER_JAR="$BUILD_TOOLS/lib/apksigner.jar"
 
-VERSION_CODE=4
-VERSION_NAME=1.1.0
+VERSION_CODE=5
+VERSION_NAME=1.1.1
 
 echo "=============================================="
 echo " Node Chat 安卓端构建"

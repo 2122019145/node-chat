@@ -1,6 +1,6 @@
 {
   "name": "node-chat-web",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Node Chat 网页端：静态页 + WebSocket 网关（桥接 TCP/NDJSON 服务端），零第三方依赖",
   "main": "src/gateway.js",
